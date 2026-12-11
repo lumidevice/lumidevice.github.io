@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Today's Focus Cup · Corgi Cafe</title>
+<!-- Big-screen board for Corgi's menu screen (5 Dec 2026). Opens in the browser on every phone (excluded in the app-link file).
+     Updates itself every 30 seconds. -->
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--o:#FF5C00;--os:rgba(255,92,0,.10);--bone:#FBF7F0;--ink:#2E2A24;--soft:#4B443C;--muted:#8A8076;--line:#EAE2D6}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bone);color:var(--ink);font-family:Nunito,ui-rounded,-apple-system,system-ui,sans-serif;font-size:clamp(14px,1.6vw,30px)}
+.wrap{display:grid;grid-template-columns:34% 1fr;gap:4vw;height:100%;padding:3vw 5vw;align-items:center}
+.left img.hero{width:100%;max-width:520px;filter:drop-shadow(0 2vw 2vw rgba(90,50,20,.12))}
+.badge{display:inline-flex;align-items:center;gap:.6em;background:#fff;border:2px solid var(--line);border-radius:999px;padding:.35em 1em .35em .35em;font-weight:800;font-size:1.1em}
+.badge img{width:2em;height:2em;border-radius:50%}.badge b{color:var(--o)}
+.left h1{font-size:2.6em;line-height:1.02;margin:.6em 0 .3em}.left p{color:var(--soft);font-size:1.15em;line-height:1.35;margin:0}
+.right h2{font-size:1.9em;margin:0}.right .sub{color:var(--soft);font-size:1.1em;margin:.15em 0 .6em}
+.row{display:flex;align-items:center;gap:.8em;padding:.32em .2em;border-top:2px solid var(--line);font-size:1.12em}.row:first-child{border-top:0}
+.rk{flex:none;width:1.8em;height:1.8em;border-radius:50%;background:#F1EBE2;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.85em}
+.t1 .rk{background:var(--o);color:#fff}.t2 .rk,.t3 .rk{background:rgba(255,92,0,.7);color:#fff}.t1{font-size:1.35em}
+.nm{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hr{font-variant-numeric:tabular-nums;font-weight:800}
+.empty{color:var(--soft);font-size:1.3em}.prize{margin-top:.7em;padding:.6em 1em;border-radius:.8em;background:var(--os);font-size:1.05em}
+.loc{margin-top:.6em;color:var(--soft);font-weight:700;font-size:1.05em}
+</style></head><body><div class="wrap">
+<div class="left"><div class="badge" style="padding:.35em 1em"><b>Corgi Cafe</b></div><div class="loc">📍 74 Great Eastern Street, London</div>
+<img class="hero" src="/corgi/lumi-corgi.png" alt=""><h1>Lock in at Corgi.</h1><p>Scan the card on your desk, tap your phone on Lumi, focus.</p></div>
+<div class="right"><h2>🏆 Today's Focus Cup</h2><p class="sub">Most minutes focused at Corgi today</p>
+<div id="rows" data-limit="8"><p class="empty">Loading the board…</p></div>
+<div class="prize"><strong>Top three at close win a free drink.</strong></div></div>
+</div><script src="/corgi/board.js"></script></body></html>
