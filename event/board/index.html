@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Lumi leaderboard</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/event/event.css?v=4"><style>
+<link rel="stylesheet" href="/event/event.css?v=5"><style>
 body{font-size:clamp(15px,1.55vw,32px)}.wrap{display:grid;grid-template-columns:30% 1fr;gap:5vw;min-height:100vh;padding:3.5vw 5vw;align-items:center}
 .left h1{font-size:2em}.left .lumi{height:auto;width:34%;margin:0 0 .6em}.qr{display:block;width:min(100%,13em);background:#fff;padding:1em;border-radius:1em;margin:.8em 0 .5em}
 .url{font-weight:900;color:var(--ink);overflow-wrap:anywhere}h2{font-size:1.9em}.sub{margin:.1em 0 .8em}.row{padding:.36em 0;gap:.8em;font-size:1.15em}.rk{width:1.9em;height:1.9em;font-size:.85em}.t1{font-size:1.4em}.dot{width:.6em;height:.6em}
@@ -9,10 +9,10 @@ body{font-size:clamp(15px,1.55vw,32px)}.wrap{display:grid;grid-template-columns:
 </style></head><body><div class="wrap"><div class="left"><img class="lumi" src="/event/lumi-hi.png" alt="Lumi"><div class="ev"></div><h1>Who can stay off their phone longest?</h1>
 <div class="join"><p>Scan to join, then tap your phone on Lumi. No app needed.</p><img class="qr" id="qr" alt="QR code to join" hidden><p class="url" id="url"></p></div></div>
 <div class="right"><h2 id="t">Leaderboard</h2><p class="sub" id="sub"></p><div id="rows"></div><div class="key" id="key" hidden><i></i>Locked in right now</div></div></div>
-<script src="/event/api.js?v=4"></script><script>
+<script src="/event/api.js?v=5"></script><script>
 (function(){var $=function(i){return document.getElementById(i)},code=(new URLSearchParams(location.search).get("code")||"").toLowerCase(),ev,list=[],at=0,skew=0;
 function sub(){if(!ev)return;var n=Date.now()+skew,o=Date.parse(ev.opens_at),c=Date.parse(ev.closes_at),s;
- if(n<o)s="Starts "+Live.day(ev.opens_at)+" at "+Live.time(ev.opens_at);else if(n>=c){s="Final result";$("t").textContent=list.length?list[0].nickname+" wins!":"Leaderboard"}
+ if(n<o)s="Starts "+Live.day(ev.opens_at)+" at "+Live.time(ev.opens_at);else if(n>=c){var w=list[0];s=w&&w.away?"Open your page to confirm your time":"Final result";$("t").textContent=!w?"Leaderboard":w.away?"Time's up!":w.nickname+" wins!"}
  else s="Most time locked in by "+(c?Live.time(ev.closes_at):"the end");
  $("sub").textContent=s+(ev.prize?". "+ev.prize+".":"")}
 function draw(){var live=at?(performance.now()-at)/1000:0,open=ev&&!(Date.now()+skew>=Date.parse(ev.closes_at));

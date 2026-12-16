@@ -8,12 +8,12 @@
   var code = (q.get("code") || store.get("lumi.event") || "").trim().toLowerCase();
   if (tap) history.replaceState(null, "", "/event/" + (code ? "?code=" + encodeURIComponent(code) : ""));
   var me = store.get("lumi.player"); if (!me) { me = Live.id(); store.set("lumi.player", me); }
-  var ev, skew = 0, name, run = null, base = 0, baseAt = 0, wake = null, leftAt = 0, lastOK = 0, screen = "", asked = false, asking = false, waiting = false, hello = false;
+  var ev, skew = 0, name, run = null, base = 0, baseAt = 0, lastOK = 0, screen = "", hello = false;
   var phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
   function show(id) {
     screen = id;
-    ["code", "desk", "join", "ready", "run"].forEach(function (s) { $(s).hidden = s !== id; });
+    ["code", "desk", "join", "ready", "run", "back"].forEach(function (s) { $(s).hidden = s !== id; });
     document.body.className = id === "run" ? "lock" : ""; window.scrollTo(0, 0);
     document.querySelectorAll(".ev").forEach(function (e) { e.textContent = ev ? ev.name : ""; });
   }
@@ -36,7 +36,7 @@
       if (!phone) { $("deskurl").textContent = location.host + (code === "groundzero" ? "/groundzero" : "/event/?code=" + code);
         $("deskboard").href = "/event/board/?code=" + code; return show("desk"); }
       if (!name) { if (state() === "closed") { name = ""; return ready(); } return show("join"); }
-      if (state() === "open" && (tap || store.get(key("on")))) start(); else ready();
+      if (store.get(key("run"))) back(); else if (state() === "open" && tap) start(); else ready();
     });
   }
   $("code").querySelector("form").onsubmit = function (e) {
@@ -66,7 +66,7 @@
     }
   }
   function board() {
-    if (document.hidden || !ev || screen === "join" || screen === "desk") return;
+    if (document.hidden || !ev || screen === "join" || screen === "desk" || screen === "back") return;
     Live.call("live_board", { p_code: code, p_player: me }).then(function (r) {
       var mine = r.filter(function (x) { return x.is_me; })[0];
       if (screen === "run") { if (mine) { $("place").textContent = "#" + mine.rank + " of " + r.length; if (!run && mine.seconds > base) base = mine.seconds; } return; }
@@ -77,80 +77,72 @@
     }).catch(function () {});
   }
 
-  var DOWN = "Put your phone down next to Lumi. Plug it in if you can.";
-  // The server keeps the clock. `run` is new every time the page comes back, so time away never counts.
-  // The clock only starts once the phone has agreed to keep its screen on (or has been touched and refused, with a warning).
-  // Otherwise someone could put the phone down, watch the clock run, and lose when the screen went dark by itself.
-  function start() { store.set(key("on"), "1"); hello = !!tap; tap = ""; show("run"); asked = false; $("awake").hidden = true;
-    $("face").src = hello ? "/event/lumi-hearts.png" : "/event/lumi-zen.png"; $("run").className = hello ? "hello" : "";
-    $("note").textContent = ""; tick(); prepare("Lock in", hello ? "Lumi felt that! Now touch the screen to lock in." : "Touch the screen to lock in."); }
-  function prepare(label, text, after) { waiting = true; $("keep").dataset.after = after || DOWN; $("keep").textContent = label; $("keep").dataset.say = text; setTimeout(board, 600); if (wake) go(); else stayOn(); }
-  function go() {
-    waiting = false; $("keep").textContent = "Keep my screen on"; run = Live.id(); lastOK = Date.now(); beat(); setTimeout(board, 600);
-    if (hello) { hello = false; $("note").textContent = "You're locked in."; setTimeout(function () { $("face").src = "/event/lumi-zen.png"; $("run").className = ""; if (run && !$("note").dataset.net) $("note").textContent = DOWN; }, 3500); }
-    else $("note").textContent = $("keep").dataset.after;
+  var DOWN = "Now lock your phone and put it down next to Lumi. Your time keeps counting.";
+  // The server keeps the clock, and a run counts until it is stopped, with the phone locked or not (0031).
+  // The page can't see whether a phone that went away was locked or in another app, so it asks on the way back.
+  function start() {
+    hello = !!tap; tap = ""; base = 0; baseAt = 0; run = Live.id(); store.set(key("run"), run); store.set(key("left"), null); counting();
+    if (hello) { $("face").src = "/event/lumi-hearts.png"; $("run").className = "hello"; $("note").textContent = "Lumi felt that! You're locked in. " + DOWN;
+      setTimeout(function () { $("face").src = "/event/lumi-zen.png"; $("run").className = ""; hello = false; }, 3500); }
   }
+  function counting() { show("run"); lastOK = Date.now(); delete $("note").dataset.net; $("face").src = "/event/lumi-zen.png"; $("run").className = ""; $("note").textContent = DOWN; tick(); beat(); setTimeout(board, 600); }
+  function forget() { run = null; store.set(key("run"), null); store.set(key("left"), null); }
   function beat() {
-    if (!run) return; var r = run, t = performance.now();
+    if (!run || document.hidden) return; var r = run, t = Date.now();
     Live.call("live_beat", { p_code: code, p_player: me, p_run: r, p_stop: false }).then(function (x) {
       if (run !== r) return; lastOK = Date.now(); base = x[0].seconds; baseAt = t;
-      if ($("note").dataset.net) { $("note").textContent = ""; delete $("note").dataset.net; }
+      if ($("note").dataset.net) { $("note").textContent = DOWN; delete $("note").dataset.net; }
       if (x[0].state === "closed") finish();
     }).catch(function (e) {
       if (run !== r) return;
-      if (e.message === "not joined") { run = null; store.set(key("on"), null); store.set(key("name"), null); return show("join"); }
-      $("note").dataset.net = "1"; $("note").textContent = Date.now() - lastOK < 540000 ? "No signal right now. Keep this page open and your time still counts." : "No signal for a while. Check your wifi or your time will stop counting.";
+      if (e.message === "not joined") { forget(); store.set(key("name"), null); return show("join"); }
+      $("note").dataset.net = "1"; $("note").textContent = "No signal right now. Your time still counts.";
     });
   }
   function halt() {
-    var r = run; run = null; if (baseAt) { base += (performance.now() - baseAt) / 1000; baseAt = 0; }
+    var r = run; forget(); if (baseAt) { base += (Date.now() - baseAt) / 1000; baseAt = 0; }
     return r ? Live.call("live_beat", { p_code: code, p_player: me, p_run: r, p_stop: true }, true).catch(function () {}) : Promise.resolve();
   }
-  function finish() { waiting = false; halt(); if (wake) { wake.release().catch(function () {}); wake = null; } store.set(key("on"), null); ready(); }
+  function finish() { halt().then(ready); }
   $("start").onclick = function () { tap = ""; start(); };
-  $("stop").onclick = function () { this.disabled = true; var b = this; waiting = false; store.set(key("on"), null); halt().then(function () { b.disabled = false; if (wake) { wake.release().catch(function () {}); wake = null; } ready(); }); };
+  $("stop").onclick = function () { var b = this; b.disabled = true; halt().then(function () { b.disabled = false; ready(); }); };
 
   function tick() {
     if (screen !== "run") return;
-    var s = Math.floor(base + (baseAt ? (performance.now() - baseAt) / 1000 : 0));
+    var s = Math.floor(base + (baseAt ? (Date.now() - baseAt) / 1000 : 0));
     $("clock").textContent = Math.floor(s / 3600) + ":" + String(Math.floor(s / 60) % 60).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
-    if (state() === "closed") finish();
+    if (run && state() === "closed") finish();
   }
-  function left() { if (screen === "run" && run) { leftAt = Date.now(); halt(); } }
+  // Leaving: bank the time so far and remember when. The run stays open on the server, so it keeps counting.
+  function left() {
+    if (screen !== "run" || !run) return; var r = run; run = null; store.set(key("left"), String(Date.now()));
+    Live.call("live_beat", { p_code: code, p_player: me, p_run: r, p_stop: false }, true).catch(function () {});
+  }
   function back() {
-    if (screen === "run" && waiting && !document.hidden) stayOn();
-    else if (screen === "run" && !run && leftAt && !document.hidden) {
-      var s = Math.round((Date.now() - leftAt) / 1000);
-      if (state() === "closed") return finish();
-      leftAt = 0; $("note").textContent = "";
-      var why = "Your clock paused for " + (s < 90 ? s + " seconds" : Math.round(s / 60) + " minutes") + ": the screen went dark or you left this page.";
-      prepare("Keep going", why + " Touch to keep going.", why + " It's running again.");
-    } else if (!document.hidden && ev) board();
+    if (document.hidden || !ev) return;
+    if (!store.get(key("run"))) return board();
+    if (run || screen === "back") return;
+    var s = Math.round((Date.now() - Number(store.get(key("left")) || 0)) / 1000);
+    if (s < 10) return answer(true);
+    $("away").textContent = store.get(key("left")) ? "You were away for " + (s < 90 ? s + " seconds" : s < 3600 ? Math.round(s / 60) + " minutes" : Live.hm(s)) + "." : "";
+    document.querySelector("#back .err").textContent = ""; show("back");
   }
+  function answer(locked) {
+    var r = store.get(key("run")), b = document.querySelectorAll("#back button"), busy = function (v) { b.forEach(function (x) { x.disabled = v; }); }; busy(true);
+    return Live.call("live_back", { p_code: code, p_player: me, p_run: r, p_locked: locked }).then(function (x) {
+      busy(false); base = x[0].seconds; baseAt = Date.now(); tap = "";
+      if (x[0].state === "closed") { forget(); return ready(); }
+      run = r; store.set(key("left"), null); counting();
+    }).catch(function (e) {
+      busy(false); if (e.message === "not joined") { forget(); store.set(key("name"), null); return show("join"); }
+      if (screen !== "back") { $("away").textContent = ""; show("back"); }
+      document.querySelector("#back .err").textContent = say(e);
+    });
+  }
+  $("yes").onclick = function () { answer(true); }; $("no").onclick = function () { answer(false); };
   document.addEventListener("visibilitychange", function () { document.hidden ? left() : back(); });
   window.addEventListener("pagehide", left); window.addEventListener("pageshow", function (e) { if (e.persisted) back(); });
 
-  // After a tap on Lumi, iPhones only keep the screen on once the page has been touched: hence the button.
-  function stayOn(e) {
-    var touched = !!(e && e.type);
-    if (document.hidden || screen !== "run" || wake || asking || (touched && e.target === $("stop")) || (!run && !waiting)) return;
-    var no = function () {
-      asking = false; if (screen !== "run" || wake || document.hidden) return;
-      if (touched) asked = true;
-      $("keep").hidden = asked; $("awake").hidden = !asked;
-      if (waiting) { if (touched) go(); else $("note").textContent = $("keep").dataset.say; }
-    };
-    if (!("wakeLock" in navigator)) return no();
-    asking = true;
-    navigator.wakeLock.request("screen").then(function (w) {
-      asking = false; if (screen !== "run" || (!run && !waiting)) return w.release();
-      wake = w; asked = false; $("awake").hidden = $("keep").hidden = true;
-      w.addEventListener("release", function () { if (wake === w) wake = null; });
-      if (waiting) go();
-    }).catch(no);
-  }
-  document.addEventListener("click", stayOn); document.addEventListener("touchend", stayOn);
-
-  setInterval(tick, 500); setInterval(function () { beat(); stayOn(); }, 20000); setInterval(board, 20000);
+  setInterval(tick, 500); setInterval(beat, 20000); setInterval(board, 20000);
   if (code) open().catch(function (x) { show("code"); $("c").value = code; document.querySelector("#code .err").textContent = say(x); }); else show("code");
 })();
