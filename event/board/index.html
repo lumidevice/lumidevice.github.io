@@ -7,7 +7,7 @@ body{font-size:clamp(15px,1.55vw,32px)}.wrap{display:grid;grid-template-columns:
 .key{display:flex;align-items:center;gap:.5em;margin-top:1em;font-size:.95em;color:var(--muted)}.key i{width:.6em;height:.6em;border-radius:50%;background:#2E9E5B}
 @media(max-width:800px){.wrap{display:block;padding:24px}.left .lumi,.left .join{display:none}}
 </style></head><body><div class="wrap"><div class="left"><img class="lumi" src="/event/lumi-hi.png" alt="Lumi"><div class="ev"></div><h1>Who can stay off their phone longest?</h1>
-<div class="join"><p>Scan to join. No app needed.</p><img class="qr" id="qr" alt="QR code to join" hidden><p class="url" id="url"></p></div></div>
+<div class="join"><p>Scan to join, then tap your phone on Lumi. No app needed.</p><img class="qr" id="qr" alt="QR code to join" hidden><p class="url" id="url"></p></div></div>
 <div class="right"><h2 id="t">Leaderboard</h2><p class="sub" id="sub"></p><div id="rows"></div><div class="key" id="key" hidden><i></i>Locked in right now</div></div></div>
 <script src="/event/api.js"></script><script>
 (function(){var $=function(i){return document.getElementById(i)},code=(new URLSearchParams(location.search).get("code")||"").toLowerCase(),ev,list=[],at=0,skew=0;

@@ -2,9 +2,13 @@
   var $ = function (id) { return document.getElementById(id); };
   var store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return mem[k] || null; } },
                 set: function (k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { mem[k] = v; } } }, mem = {};
-  var code = (new URLSearchParams(location.search).get("code") || store.get("lumi.event") || "").trim().toLowerCase();
+  var q = new URLSearchParams(location.search);
+  // ?tap=4FDA: this phone just touched that Lumi's head (404.html sends /tap/<id> here). Used once, so a reload doesn't tap again.
+  var tap = (q.get("tap") || "").toUpperCase(); if (!/^[0-9A-F]{4}$/.test(tap)) tap = "";
+  var code = (q.get("code") || store.get("lumi.event") || "").trim().toLowerCase();
+  if (tap) history.replaceState(null, "", "/event/" + (code ? "?code=" + encodeURIComponent(code) : ""));
   var me = store.get("lumi.player"); if (!me) { me = Live.id(); store.set("lumi.player", me); }
-  var ev, skew = 0, name, run = null, base = 0, baseAt = 0, wake = null, leftAt = 0, lastOK = 0, screen = "";
+  var ev, skew = 0, name, run = null, base = 0, baseAt = 0, wake = null, leftAt = 0, lastOK = 0, screen = "", asked = false, asking = false;
   var phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
   function show(id) {
@@ -32,7 +36,7 @@
       if (!phone) { $("deskurl").textContent = location.host + (code === "groundzero" ? "/groundzero" : "/event/?code=" + code);
         $("deskboard").href = "/event/board/?code=" + code; return show("desk"); }
       if (!name) { if (state() === "closed") { name = ""; return ready(); } return show("join"); }
-      if (store.get(key("on")) && state() === "open") { start(); } else ready();
+      if (state() === "open" && (tap || store.get(key("on")))) start(); else ready();
     });
   }
   $("code").querySelector("form").onsubmit = function (e) {
@@ -41,7 +45,7 @@
   };
   $("join").querySelector("form").onsubmit = function (e) {
     e.preventDefault(); var err = this.querySelector(".err"), b = this.querySelector("button"); err.textContent = ""; b.disabled = true; $("n").blur();
-    Live.call("live_join", { p_code: code, p_player: me, p_name: $("n").value }).then(function (n) { name = n; store.set(key("name"), n); ready(); })
+    Live.call("live_join", { p_code: code, p_player: me, p_name: $("n").value }).then(function (n) { name = n; store.set(key("name"), n); if (tap && state() === "open") start(); else ready(); })
       .catch(function (x) { err.textContent = say(x); }).then(function () { b.disabled = false; });
   };
   $("rename").onclick = function () { $("n").value = name; show("join"); $("n").focus(); };
@@ -50,7 +54,8 @@
   function words(mine) {
     var s = state(), prize = document.querySelector("#ready .prize");
     prize.hidden = !ev.prize; prize.textContent = ev.prize || "";
-    $("start").hidden = s !== "open"; $("how").hidden = s === "closed"; $("rename").hidden = s === "closed" || !name;
+    $("start").hidden = s !== "open"; $("tap").hidden = s === "closed";
+    $("tapsub").textContent = s === "soon" ? "That locks you in, once it starts." : /Android/i.test(navigator.userAgent) ? "Lumi buzzes and you're locked in." : "Lumi buzzes, then press the banner at the top of your screen."; $("how").hidden = s === "closed"; $("rename").hidden = s === "closed" || !name;
     if (s === "closed") {
       $("hi").textContent = mine && mine.rank === 1 ? "You won, " + name + "!" : "That's a wrap";
       $("when").textContent = mine ? "You finished #" + mine.rank + " with " + Live.hm(mine.seconds) + " locked in." + (mine.rank === 1 ? " Show this screen to the host." : "") : "The board is final.";
@@ -72,8 +77,13 @@
     }).catch(function () {});
   }
 
+  var DOWN = "Put your phone down next to Lumi. Plug it in if you can.";
   // The server keeps the clock. `run` is new every time the page comes back, so time away never counts.
-  function start() { store.set(key("on"), "1"); $("note").textContent = "Put your phone down. Plug it in if you can."; show("run"); tick(); resume(); }
+  function start() { store.set(key("on"), "1"); var t = tap; tap = ""; show("run");
+    $("face").src = t ? "/event/lumi-hearts.png" : "/event/lumi-zen.png"; $("run").className = t ? "hello" : "";
+    $("note").textContent = t ? "Lumi felt that. You're locked in." : DOWN;
+    if (t) setTimeout(function () { $("face").src = "/event/lumi-zen.png"; $("run").className = ""; if (!$("note").dataset.net) $("note").textContent = DOWN; }, 3500);
+    tick(); resume(); }
   function resume() { run = Live.id(); lastOK = Date.now(); beat(); setTimeout(board, 600); stayOn(); }
   function beat() {
     if (!run) return; var r = run, t = performance.now();
@@ -92,7 +102,7 @@
     return r ? Live.call("live_beat", { p_code: code, p_player: me, p_run: r, p_stop: true }, true).catch(function () {}) : Promise.resolve();
   }
   function finish() { halt(); if (wake) { wake.release().catch(function () {}); wake = null; } store.set(key("on"), null); ready(); }
-  $("start").onclick = start;
+  $("start").onclick = function () { tap = ""; start(); };
   $("stop").onclick = function () { this.disabled = true; var b = this; store.set(key("on"), null); halt().then(function () { b.disabled = false; if (wake) { wake.release().catch(function () {}); wake = null; } ready(); }); };
 
   function tick() {
@@ -112,13 +122,16 @@
   document.addEventListener("visibilitychange", function () { document.hidden ? left() : back(); });
   window.addEventListener("pagehide", left); window.addEventListener("pageshow", function (e) { if (e.persisted) back(); });
 
-  function stayOn() {
-    if (document.hidden || screen !== "run" || wake) return;
-    var no = function () { if (screen === "run" && !wake) $("awake").hidden = false; };
+  // After a tap on Lumi, iPhones only keep the screen on once the page has been touched: hence the button.
+  function stayOn(e) {
+    var touched = e && e.type;
+    if (document.hidden || screen !== "run" || wake || asking) return;
+    var no = function () { asking = false; if (screen !== "run" || wake) return; if (touched) asked = true; $("keep").hidden = asked; $("awake").hidden = !asked; };
     if (!("wakeLock" in navigator)) return no();
-    navigator.wakeLock.request("screen").then(function (w) { wake = w; $("awake").hidden = true; w.addEventListener("release", function () { if (wake === w) wake = null; }); }).catch(no);
+    asking = true;
+    navigator.wakeLock.request("screen").then(function (w) { asking = false; if (screen !== "run") return w.release(); wake = w; asked = false; $("awake").hidden = $("keep").hidden = true; w.addEventListener("release", function () { if (wake === w) wake = null; }); }).catch(no);
   }
-  document.addEventListener("click", stayOn);
+  document.addEventListener("click", stayOn); document.addEventListener("touchend", stayOn);
 
   setInterval(tick, 500); setInterval(function () { beat(); stayOn(); }, 20000); setInterval(board, 20000);
   if (code) open().catch(function (x) { show("code"); $("c").value = code; document.querySelector("#code .err").textContent = say(x); }); else show("code");
