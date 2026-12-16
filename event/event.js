@@ -8,7 +8,7 @@
   var code = (q.get("code") || store.get("lumi.event") || "").trim().toLowerCase();
   if (tap) history.replaceState(null, "", "/event/" + (code ? "?code=" + encodeURIComponent(code) : ""));
   var me = store.get("lumi.player"); if (!me) { me = Live.id(); store.set("lumi.player", me); }
-  var ev, skew = 0, name, run = null, base = 0, baseAt = 0, wake = null, leftAt = 0, lastOK = 0, screen = "", asked = false, asking = false;
+  var ev, skew = 0, name, run = null, base = 0, baseAt = 0, wake = null, leftAt = 0, lastOK = 0, screen = "", asked = false, asking = false, waiting = false, hello = false;
   var phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
   function show(id) {
@@ -69,7 +69,7 @@
     if (document.hidden || !ev || screen === "join" || screen === "desk") return;
     Live.call("live_board", { p_code: code, p_player: me }).then(function (r) {
       var mine = r.filter(function (x) { return x.is_me; })[0];
-      if (screen === "run") { if (mine) $("place").textContent = "#" + mine.rank + " of " + r.length; return; }
+      if (screen === "run") { if (mine) { $("place").textContent = "#" + mine.rank + " of " + r.length; if (!run && mine.seconds > base) base = mine.seconds; } return; }
       words(mine); $("count").textContent = r.length ? r.length + (r.length === 1 ? " person" : " people") : "";
       Live.rows($("rows"), r, 10);
       if (mine && mine.rank > 10) { var extra = document.createElement("div"); Live.rows(extra, [mine], 1); $("rows").appendChild(extra.firstChild); }
@@ -79,12 +79,17 @@
 
   var DOWN = "Put your phone down next to Lumi. Plug it in if you can.";
   // The server keeps the clock. `run` is new every time the page comes back, so time away never counts.
-  function start() { store.set(key("on"), "1"); var t = tap; tap = ""; show("run");
-    $("face").src = t ? "/event/lumi-hearts.png" : "/event/lumi-zen.png"; $("run").className = t ? "hello" : "";
-    $("note").textContent = t ? "Lumi felt that. You're locked in." : DOWN;
-    if (t) setTimeout(function () { $("face").src = "/event/lumi-zen.png"; $("run").className = ""; if (!$("note").dataset.net) $("note").textContent = DOWN; }, 3500);
-    tick(); resume(); }
-  function resume() { run = Live.id(); lastOK = Date.now(); beat(); setTimeout(board, 600); stayOn(); }
+  // The clock only starts once the phone has agreed to keep its screen on (or has been touched and refused, with a warning).
+  // Otherwise someone could put the phone down, watch the clock run, and lose when the screen went dark by itself.
+  function start() { store.set(key("on"), "1"); hello = !!tap; tap = ""; show("run"); asked = false; $("awake").hidden = true;
+    $("face").src = hello ? "/event/lumi-hearts.png" : "/event/lumi-zen.png"; $("run").className = hello ? "hello" : "";
+    $("note").textContent = ""; tick(); prepare("Lock in", hello ? "Lumi felt that! Now touch the screen to lock in." : "Touch the screen to lock in."); }
+  function prepare(label, text, after) { waiting = true; $("keep").dataset.after = after || DOWN; $("keep").textContent = label; $("keep").dataset.say = text; setTimeout(board, 600); if (wake) go(); else stayOn(); }
+  function go() {
+    waiting = false; $("keep").textContent = "Keep my screen on"; run = Live.id(); lastOK = Date.now(); beat(); setTimeout(board, 600);
+    if (hello) { hello = false; $("note").textContent = "You're locked in."; setTimeout(function () { $("face").src = "/event/lumi-zen.png"; $("run").className = ""; if (run && !$("note").dataset.net) $("note").textContent = DOWN; }, 3500); }
+    else $("note").textContent = $("keep").dataset.after;
+  }
   function beat() {
     if (!run) return; var r = run, t = performance.now();
     Live.call("live_beat", { p_code: code, p_player: me, p_run: r, p_stop: false }).then(function (x) {
@@ -101,9 +106,9 @@
     var r = run; run = null; if (baseAt) { base += (performance.now() - baseAt) / 1000; baseAt = 0; }
     return r ? Live.call("live_beat", { p_code: code, p_player: me, p_run: r, p_stop: true }, true).catch(function () {}) : Promise.resolve();
   }
-  function finish() { halt(); if (wake) { wake.release().catch(function () {}); wake = null; } store.set(key("on"), null); ready(); }
+  function finish() { waiting = false; halt(); if (wake) { wake.release().catch(function () {}); wake = null; } store.set(key("on"), null); ready(); }
   $("start").onclick = function () { tap = ""; start(); };
-  $("stop").onclick = function () { this.disabled = true; var b = this; store.set(key("on"), null); halt().then(function () { b.disabled = false; if (wake) { wake.release().catch(function () {}); wake = null; } ready(); }); };
+  $("stop").onclick = function () { this.disabled = true; var b = this; waiting = false; store.set(key("on"), null); halt().then(function () { b.disabled = false; if (wake) { wake.release().catch(function () {}); wake = null; } ready(); }); };
 
   function tick() {
     if (screen !== "run") return;
@@ -113,10 +118,13 @@
   }
   function left() { if (screen === "run" && run) { leftAt = Date.now(); halt(); } }
   function back() {
-    if (screen === "run" && !run && !document.hidden) {
+    if (screen === "run" && waiting && !document.hidden) stayOn();
+    else if (screen === "run" && !run && leftAt && !document.hidden) {
       var s = Math.round((Date.now() - leftAt) / 1000);
       if (state() === "closed") return finish();
-      $("note").textContent = "Welcome back. You were away " + (s < 90 ? s + " seconds" : Math.round(s / 60) + " minutes") + ", so your clock paused."; resume();
+      leftAt = 0; $("note").textContent = "";
+      var why = "Your clock paused for " + (s < 90 ? s + " seconds" : Math.round(s / 60) + " minutes") + ": the screen went dark or you left this page.";
+      prepare("Keep going", why + " Touch to keep going.", why + " It's running again.");
     } else if (!document.hidden && ev) board();
   }
   document.addEventListener("visibilitychange", function () { document.hidden ? left() : back(); });
@@ -124,12 +132,22 @@
 
   // After a tap on Lumi, iPhones only keep the screen on once the page has been touched: hence the button.
   function stayOn(e) {
-    var touched = e && e.type;
-    if (document.hidden || screen !== "run" || wake || asking) return;
-    var no = function () { asking = false; if (screen !== "run" || wake) return; if (touched) asked = true; $("keep").hidden = asked; $("awake").hidden = !asked; };
+    var touched = !!(e && e.type);
+    if (document.hidden || screen !== "run" || wake || asking || (touched && e.target === $("stop")) || (!run && !waiting)) return;
+    var no = function () {
+      asking = false; if (screen !== "run" || wake || document.hidden) return;
+      if (touched) asked = true;
+      $("keep").hidden = asked; $("awake").hidden = !asked;
+      if (waiting) { if (touched) go(); else $("note").textContent = $("keep").dataset.say; }
+    };
     if (!("wakeLock" in navigator)) return no();
     asking = true;
-    navigator.wakeLock.request("screen").then(function (w) { asking = false; if (screen !== "run") return w.release(); wake = w; asked = false; $("awake").hidden = $("keep").hidden = true; w.addEventListener("release", function () { if (wake === w) wake = null; }); }).catch(no);
+    navigator.wakeLock.request("screen").then(function (w) {
+      asking = false; if (screen !== "run" || (!run && !waiting)) return w.release();
+      wake = w; asked = false; $("awake").hidden = $("keep").hidden = true;
+      w.addEventListener("release", function () { if (wake === w) wake = null; });
+      if (waiting) go();
+    }).catch(no);
   }
   document.addEventListener("click", stayOn); document.addEventListener("touchend", stayOn);
 
